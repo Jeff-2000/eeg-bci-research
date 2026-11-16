@@ -1,0 +1,24 @@
+{
+  "competition": {
+    "repository": "neural-interfaces26/2026-competition",
+    "tree_sha": "b1b4237030f184351f7fb9aa51fe1bb3f30e38de"
+  },
+  "neuroai": {
+    "repository": "facebookresearch/neuroai",
+    "tree_sha": "7aaccf34b11540e00cca2425c6b9094cae396bf6"
+  },
+  "files": [
+    {
+      "path": "benchmark_utils/metrics.py",
+      "sha": "37d5b2a15fe86c0892ba7838ecd33f5a2accdeef",
+      "sha256": "fcc739400806a74259f248618501376a4fe53f2b5a40ccdc20db6a9e2369787d",
+      "url": "https://api.github.com/repos/neural-interfaces26/2026-competition/git/blobs/37d5b2a15fe86c0892ba7838ecd33f5a2accdeef"
+    },
+    {
+      "path": "benchmark_utils/streaming.py",
+      "sha": "72fcc4a61c583444faefdc14a368d20f4cbf120a",
+      "sha256": "790c74fcd572218533ded9deebc79740448c5eb30780d3a2d618051c5e40a0c5",
+      "url": "https://api.github.com/repos/neural-interfaces26/2026-competition/git/blobs/72fcc4a61c583444faefdc14a368d20f4cbf120a"
+    }
+  ]
+}

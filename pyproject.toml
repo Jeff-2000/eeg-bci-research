@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "eeg-bci-research"
+version = "0.1.0"
+description = "Exploratory mental-command EEG decoding research code"
+requires-python = ">=3.12"
+dependencies = ["numpy", "scipy", "scikit-learn"]
+
+[project.optional-dependencies]
+neural = ["torch"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
