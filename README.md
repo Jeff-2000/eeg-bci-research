@@ -14,6 +14,44 @@ This is a **code-only snapshot**. It contains no manuscript, private notes, EEG,
 
 The metric is equal participant/session/interface cell mean of balanced accuracy, using true/predicted class-union semantics. Predicted-only classes contribute zero recall. This implementation rejects empty input. Official deployed behavior must be checked against the applicable pinned organizer code; this snapshot does not bundle that code or its parity tests.
 
+## Selected decoder recipe
+
+The local release used a frozen, two-branch decoder. The compact EEGNet-inspired
+branch normalizes each channel within the current window by centering and dividing
+by its RMS (floor `1e-6`). The classical branch centers the window, filters it at
+4–40 Hz, computes an OAS shrinkage covariance, and applies a matrix logarithm.
+Its 861 symmetric coordinates feed a standardized L2 multinomial logistic
+regression (`C=0.1`), with feature scaling learned from training data.
+
+For a branch's three-class probability vector `p`, temperature scaling is
+`q(p) = softmax(log(clip(p, 1e-12, 1)) / 2)`. The prediction is
+`argmax(0.75 * q(p_neural) + 0.25 * q(p_covariance))`. The deployed recipe
+has no running session updates. Selection used participant-disjoint source
+predictions, followed by refitting both branches on the permitted public
+PROTEUS release ([dataset DOI](https://doi.org/10.82901/nemar.nm000290)).
+No external EEG corpus or pretrained weights were used for this decoder.
+
+## Public evaluation results
+
+| Model | Equal-cell balanced accuracy |
+| --- | ---: |
+| Neural + log-covariance fusion | **47.07%** |
+| FBCNet-inspired comparator | 46.27% |
+| Spectral classifier | 44.07% |
+| Log-covariance classifier | 42.30% |
+| Compact neural classifier | 42.16% |
+
+All five scores use the same ten-participant public PROTEUS evaluation. Each
+fold holds out one participant and uses the other participants for fitting
+and model selection. The score averages balanced accuracy equally across
+participant × session × interface cells.
+
+Fusion led the strongest comparator by **0.80 percentage points** overall,
+while scoring lower for six of the ten participants. These exploratory results
+come from one public cohort with prior development exposure and one neural
+training seed. The final refitted archive had a separate public replay for
+interface and packaging checks. Its sealed competition score remains unknown.
+
 ## Installation
 
 Use Python 3.12 or newer in an isolated environment. Core package:
