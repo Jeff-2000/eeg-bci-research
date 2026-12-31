@@ -1,83 +1,76 @@
-# EEG mental-command decoding research code
+# SCARF-BCI · Three-command EEG decoding
 
-Exploratory implementations for three instructed EEG tasks: kinesthetic motor imagery (0), mental subtraction (1), and word generation (2). Input windows are microvolts with shape (batch, 41, 480), sampled at 120 Hz. Shape checking cannot verify acquisition, units or channel order.
+Can a decoder recognize the same three mental commands in a person who has supplied no labelled examples? This repository contains research code for classifying four-second scalp electroencephalography (EEG) windows during imagined movement of the non-dominant hand, mental subtraction and letter-cued word generation. The learning problem is to identify the instructed task. A subtraction prediction, for example, gives no information about the numbers being subtracted.
 
-This is a **code-only snapshot**. It contains no manuscript, private notes, EEG, participant predictions, trained weights or competition archives. It is not a ready-to-submit decoder or a complete reproduction of an empirical study.
+## Run a first example
 
-## Included implementations
-
-- Spectral linear and standardized log-covariance classifiers.
-- Compact EEGNet-inspired and FBCNet-inspired project models, rather than exact published or organizer reproductions.
-- A conservative past-window log-covariance shift experiment; it is not affine-invariant covariance alignment.
-- Static whitened-tangent and spectral-concatenation feature utilities.
-- Explicit partition, provenance, metric and session-replay utilities.
-
-The metric is equal participant/session/interface cell mean of balanced accuracy, using true/predicted class-union semantics. Predicted-only classes contribute zero recall. This implementation rejects empty input. Official deployed behavior must be checked against the applicable pinned organizer code; this snapshot does not bundle that code or its parity tests.
-
-## Selected decoder recipe
-
-The local release used a frozen, two-branch decoder. The compact EEGNet-inspired
-branch normalizes each channel within the current window by centering and dividing
-by its RMS (floor `1e-6`). The classical branch centers the window, filters it at
-4–40 Hz, computes an OAS shrinkage covariance, and applies a matrix logarithm.
-Its 861 symmetric coordinates feed a standardized L2 multinomial logistic
-regression (`C=0.1`), with feature scaling learned from training data.
-
-For a branch's three-class probability vector `p`, temperature scaling is
-`q(p) = softmax(log(clip(p, 1e-12, 1)) / 2)`. The prediction is
-`argmax(0.75 * q(p_neural) + 0.25 * q(p_covariance))`. The deployed recipe
-has no running session updates. Selection used participant-disjoint source
-predictions, followed by refitting both branches on the permitted public
-PROTEUS release ([dataset DOI](https://doi.org/10.82901/nemar.nm000290)).
-No external EEG corpus or pretrained weights were used for this decoder.
-
-## Public evaluation results
-
-| Model | Equal-cell balanced accuracy |
-| --- | ---: |
-| Neural + log-covariance fusion | **47.07%** |
-| FBCNet-inspired comparator | 46.27% |
-| Spectral classifier | 44.07% |
-| Log-covariance classifier | 42.30% |
-| Compact neural classifier | 42.16% |
-
-All five scores use the same ten-participant public PROTEUS evaluation. Each
-fold holds out one participant and uses the other participants for fitting
-and model selection. The score averages balanced accuracy equally across
-participant × session × interface cells.
-
-Fusion led the strongest comparator by **0.80 percentage points** overall,
-while scoring lower for six of the ten participants. These exploratory results
-come from one public cohort with prior development exposure and one neural
-training seed. The final refitted archive had a separate public replay for
-interface and packaging checks. Its sealed competition score remains unknown.
-
-## Installation
-
-Use Python 3.12 or newer in an isolated environment. Core package:
+You need GitHub access to this repository and Python 3.12. From a terminal on macOS or Linux:
 
 ```sh
+git clone https://github.com/Jeff-2000/eeg-bci-research.git
+cd eeg-bci-research
 python3.12 -m venv .venv
-.venv/bin/python -m pip install -e .
+.venv/bin/python -m pip install -e '.[neural]'
 ```
 
-For neural modules, install the optional extra with `.venv/bin/python -m pip install -e '.[neural]'`. Choose hardware-compatible PyTorch distributions deliberately. The supplied `requirements.lock` is a historical full-environment version snapshot, not a hash-locked, minimal, cross-platform or CUDA-certified environment. Installing the package alone does not reproduce that environment.
+The neural extra installs PyTorch. For classical models alone, use `-e .` in the last command. The [environment snapshot](requirements.lock) records the research environment.
 
-## Synthetic checks
+This example takes two generated windows through the spectral feature extractor. It works on CPU with the classical installation and requires no downloads after setup.
 
 ```sh
-PYTHONPATH=src OPENBLAS_NUM_THREADS=2 OMP_NUM_THREADS=2 VECLIB_MAXIMUM_THREADS=2 \
+.venv/bin/python - <<'PY'
+import numpy as np
+from eeg_bci.classical import spectral_features
+
+windows = np.random.default_rng(33).normal(size=(2, 41, 480))
+features = spectral_features(windows)
+print(features.shape, bool(np.isfinite(features).all()))
+PY
+```
+
+Expected output: `(2, 164) True`. Each window yields four log band powers per electrode. The example checks the data path using generated signals. To run the repository's synthetic test suite:
+
+```sh
+OPENBLAS_NUM_THREADS=2 OMP_NUM_THREADS=2 VECLIB_MAXIMUM_THREADS=2 \
   .venv/bin/python -m unittest discover -s tests -v
 ```
 
-These tests exercise synthetic arrays, mathematical identities, partition integrity and mocked resource failures. They do not train classifiers, run real EEG inference or establish scientific efficacy. Read [reproduction guidance](REPRODUCING.md) before executing training commands.
+## Run a classical model on your own prepared data
 
-## Scientific limits
+The [classical runner](scripts/run_classical.py) fits a spectral or log-covariance classifier and evaluates it on the split you supply. Read the [preparation, split and resource requirements](REPRODUCING.md) first. You need an NPZ containing finite microvolt windows of shape `(N, 41, 480)` sampled at 120 Hz, integer labels (imagery 0, subtraction 1, word generation 2), unique window IDs, a metadata manifest and a split that binds IDs to those exact files. Verify the electrode order and reference against the acquisition metadata. Keep every run and session of a held-out participant outside fitting and selection when testing transfer to a new person.
 
-Predictive decoding of three instructed tasks is not unrestricted thought reading or clinical validation. Model selection and all learned transforms must use training/source partitions; preserve participant/run/trial grouping and chronological session isolation. Repeated development comparisons can bias conclusions even with participant-disjoint fits. Seeds and windows are not independent participants. Do not claim novelty, superiority, physiological mechanism, journal readiness or competition acceptance from these code tests.
+Inspect the CLI with `.venv/bin/python scripts/run_classical.py --help`. Once you have prepared the files, use the training command in [REPRODUCING.md](REPRODUCING.md) with your paths and a fresh output directory. A completed run writes `run.json`, `predictions.csv` and a `model/` directory. Check the run status before interpreting predictions. Reproducing the full fusion study also requires its data partitions, neural training and calibration workflow, and fitted parameters. This code snapshot distributes neither EEG recordings nor trained weights.
 
-No independent human scientific approval or institutional ethics determination is asserted. Dataset permissions, secondary-use requirements and attribution must be checked for any data actually used. This snapshot carries no efficacy certification or sealed-test ranking.
+## How the selected decoder works
 
-[Third-party provenance and dependencies](THIRD_PARTY_NOTICES.md) · [Public-source identifiers](public-sources.json)
+The neural branch centers each channel in the current window, divides by its root-mean-square amplitude (floor `1e-6`), and applies a compact temporal and spatial convolutional network. The covariance branch filters the centered window at 4–40 Hz, estimates a shrinkage covariance matrix, and takes its matrix logarithm. Its 861 distinct symmetric coordinates enter a standardized L2 multinomial logistic regression. Scaling is learned from training examples.
 
-Original project code is provided under the [MIT licence](LICENSE). External projects/data retain their own terms. Git ignore rules are not encryption; use an explicit inclusion review before future commits.
+The final refit used covariance regularization `C=0.1`. For each branch probability vector `p`, temperature scaling gives `q = softmax(log(clip(p, 1e-12, 1)) / 2)`. The decoder selects the largest entry of `0.75 * q_neural + 0.25 * q_covariance`. The weights and temperatures were selected using participant-disjoint predictions from training data. This decoder uses a fixed reference and no external pretraining.
+
+## What the evaluation showed
+
+Each of ten PROTEUS participants was held out in turn. All five models below were evaluated on the same 2,655 windows. Balanced accuracy was calculated within each participant–session–interface combination and averaged equally across the 28 combinations. Thus participants with more combinations contributed more to the overall score. [PROTEUS data and citation](https://doi.org/10.82901/nemar.nm000290)
+
+| Decoder | Mean cell balanced accuracy |
+| --- | ---: |
+| Calibrated neural and log-covariance fusion | **47.07%** |
+| Exploratory FBCNet-inspired network | 46.27% |
+| Spectral linear classifier | 44.07% |
+| Log-covariance linear classifier | 42.30% |
+| Compact convolutional network | 42.16% |
+
+Fusion exceeded the filter-bank network by 0.80 percentage points overall, while scoring lower for six of the ten people. These results come from one previously studied cohort and one neural training seed. They give limited evidence about how the decoders would rank in a new population.
+
+A later experiment compared broadband and four-band covariances **within a different fusion model** that updated its reference using earlier windows from the same session. Four bands improved balanced accuracy by 4.01 points in six development participants. In the other four, whose results under earlier models had been inspected, the score rose from 44.72% to 45.59%. The gain of 0.88 points, calculated before rounding, missed the prespecified two-point minimum. Subtraction recall rose by 3.14 points and imagery recall fell by 2.56 points. We retained the static decoder. The four-band runs used different training sets from the ten-person comparison above. Their full pipeline is outside this snapshot.
+
+## Repository guide
+
+| Location | What it contains |
+| --- | --- |
+| [src/eeg_bci/](src/eeg_bci/) | Classical and compact neural models, feature transforms, adaptation, grouped splitting, streaming evaluation and scoring |
+| [scripts/](scripts/) | Classical training and evaluation entry point and resource guard |
+| [tests/](tests/) | Synthetic checks of input contracts, covariance geometry, partitions and resource safeguards |
+| [REPRODUCING.md](REPRODUCING.md) | Data contract, worked CLI invocation, resource limits and additional inputs required for empirical reproduction |
+| [Public source identifiers](public-sources.json) and [third-party notices](THIRD_PARTY_NOTICES.md) | Upstream provenance and dependency terms |
+
+Original project code is distributed under the [MIT license](LICENSE). Check the source dataset's access, attribution and secondary-use terms before working with recordings.
